@@ -121,6 +121,10 @@ is enrolled. See [ownership and design](docs/langgraph-hybrid/ownership-and-desi
 the [operator runbook](docs/langgraph-hybrid/operator-runbook.md), and the
 [G0 capability map](docs/langgraph-hybrid/g0-capabilities.md).
 
+This lane cannot run on stock Hermes: it needs a dispatcher extension point that
+Hermes does not provide yet. See the
+[current status](docs/langgraph-hybrid/README.md#current-status-shipped-not-runnable-on-stock-hermes).
+
 The engine retains installation-specific defaults: the artifact directory is
 under `~/.hermes`, the runner coverage base is `main`, and policy defaults include
 example protected projects and reserved ports. Add your host protection through

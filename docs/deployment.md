@@ -50,7 +50,10 @@ before Compose validation.
 Configure artifact storage through `--artifacts-root` and select an existing Docker
 endpoint through the launcher's environment. Do not change global Docker context
 or restart services during deployment. Subject repositories keep their own Python
-environments; use `FACTORY_COVERAGE_INTERPRETER` when needed.
+environments. The coverage gate uses `FACTORY_COVERAGE_INTERPRETER` when set,
+else the subject repository's own `.venv` interpreter when `<repo>/.venv` is a
+real directory (not a symlink), else the runner's interpreter; the evidence
+records which one ran (`interpreter_source`: `env`, `subject-venv`, `engine`).
 
 ## Deployment source exposure rule
 

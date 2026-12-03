@@ -89,7 +89,14 @@ the environment. Use internal service names instead of published host ports.
 The environment example is required in every mode: a missing file refuses before
 gates or Docker with `env_example_missing`; add it or pass `--env-example <path>`.
 Python projects need pytest and pytest-cov plus project dependencies in the
-interpreter used to launch the runner (or `FACTORY_COVERAGE_INTERPRETER`).
+coverage gate's test interpreter, resolved in this order:
+`FACTORY_COVERAGE_INTERPRETER` when set (recorded as `env`); else the subject
+repository's own `.venv/bin/python` (Windows: `.venv\Scripts\python.exe`) when
+`<repo>/.venv` is a real directory, not a symlink, and that interpreter is an
+executable file (`subject-venv`); else the interpreter used to launch the
+runner (`engine`). The coverage evidence records the chosen `interpreter` and
+its `interpreter_source`; missing tooling in the chosen interpreter fails the
+gate with the pytest/pytest-cov install hint.
 The subject project can use any environment manager. Python environment audits
 read installed distributions from `lib/python*/site-packages`; the target
 environment does not need pip. The factory environment provides `pip-audit`.

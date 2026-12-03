@@ -54,10 +54,16 @@ PRAGMA_MARKER = "# pragma: no cover"
 # coverage.py uses to skip files during measurement.
 COVERAGE_CONFIG_FILES = (".coveragerc", "setup.cfg", "pyproject.toml")
 
-# The interpreter used to run the repo's test suite. Defaults to the
-# interpreter executing this module; overridable via env so operators can
-# pin a specific venv without editing code (mirrors FACTORY_PIP_AUDIT).
+# The interpreter used to run the repo's test suite, resolved in order:
+#   1. FACTORY_COVERAGE_INTERPRETER, when set (source "env");
+#   2. the subject repo's own .venv interpreter (source "subject-venv") when
+#      <repo>/.venv is a real directory (not a symlink) inside the repo and
+#      its bin/ (Windows: Scripts/) python is an executable file;
+#   3. the interpreter executing this module (source "engine").
 INTERPRETER_ENV = "FACTORY_COVERAGE_INTERPRETER"
+INTERPRETER_SOURCE_ENV = "env"
+INTERPRETER_SOURCE_SUBJECT_VENV = "subject-venv"
+INTERPRETER_SOURCE_ENGINE = "engine"
 
 # Conservative default classification of test files: only paths under a
 # tests/ directory or files named test_*.py / *_test.py are treated as test
@@ -83,6 +89,8 @@ class CoverageGateResult:
     waivers: list = field(default_factory=list)
     detail: str = ""
     test_exit_code: int | None = None
+    interpreter: str = ""
+    interpreter_source: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -93,6 +101,8 @@ class CoverageGateResult:
             "waivers": self.waivers,
             "detail": self.detail,
             "test_exit_code": self.test_exit_code,
+            "interpreter": self.interpreter,
+            "interpreter_source": self.interpreter_source,
         }
 
 
@@ -267,9 +277,46 @@ def _diff_added_lines(
 # ---------------------------------------------------------------------------
 
 
-def _interpreter() -> str:
-    """Interpreter used to run the repo tests (env override else sys.executable)."""
-    return os.environ.get(INTERPRETER_ENV) or sys.executable
+def _venv_python(venv: Path, *, windows: bool = os.name == "nt") -> Path:
+    """Path of the interpreter inside a virtual environment directory."""
+    if windows:
+        return venv / "Scripts" / "python.exe"
+    return venv / "bin" / "python"
+
+
+def _subject_venv_python(repo: Path) -> Path | None:
+    """The subject repo's own .venv interpreter, or None when unusable.
+
+    `<repo>/.venv` must be a real directory (not a symlink); `repo` is
+    already resolved, so it then lies inside the repo. Its bin/Scripts
+    directory must resolve inside that venv. The interpreter file itself may
+    be a symlink to a base Python (the normal venv layout); the unresolved
+    path is returned so the venv's site-packages stay active.
+    """
+    venv = repo / ".venv"
+    if venv.is_symlink() or not venv.is_dir():
+        return None
+    python = _venv_python(venv)
+    if not python.parent.resolve().is_relative_to(venv):
+        return None
+    if not python.is_file() or not os.access(python, os.X_OK):
+        return None
+    return python
+
+
+def _interpreter(repo: Path) -> tuple[str, str]:
+    """Return (interpreter, source) used to run the repo tests.
+
+    Order: FACTORY_COVERAGE_INTERPRETER ("env"), the subject repo's .venv
+    ("subject-venv"), else sys.executable ("engine").
+    """
+    override = os.environ.get(INTERPRETER_ENV)
+    if override:
+        return override, INTERPRETER_SOURCE_ENV
+    venv_python = _subject_venv_python(repo)
+    if venv_python is not None:
+        return str(venv_python), INTERPRETER_SOURCE_SUBJECT_VENV
+    return sys.executable, INTERPRETER_SOURCE_ENGINE
 
 
 def _missing_tooling(interpreter: str) -> str | None:
@@ -526,7 +573,19 @@ def run_coverage_gate(
     if not repo.is_dir():
         return _fail(f"no repo at {repo}")
 
-    interpreter = _interpreter()
+    interpreter, interpreter_source = _interpreter(repo)
+    result = _run_gate(repo, base, interpreter, require_fresh=require_fresh)
+    # Record which interpreter ran the subject's tests, and why, on every
+    # result so the evidence manifest shows it to reviewers.
+    result.interpreter = interpreter
+    result.interpreter_source = interpreter_source
+    return result
+
+
+def _run_gate(
+    repo: Path, base: str | None, interpreter: str, *, require_fresh: bool
+) -> CoverageGateResult:
+    """Gate body for an already-resolved repo and test interpreter."""
     tool_missing = _missing_tooling(interpreter)
     if tool_missing:
         return _fail(f"coverage tooling unavailable: {tool_missing}")

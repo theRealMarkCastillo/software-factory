@@ -41,6 +41,12 @@ Check every item, recording evidence or an explicit not-applicable reason:
 - Every named developer lifecycle script has an acceptance owner and a
   real-execution step, including setup, empty-store tests, seeding, checks, and
   teardown as applicable. Mock-only validation cannot close this requirement.
+- Every user-facing capability (scopes such as tenants or teams, selectable
+  entities, new workflows) has a UI path in the same card or an explicitly
+  linked card, accepted by a click-only first-time-user check: no internal ids
+  typed, the active scope visible, helper text on every field, and errors that
+  name the scope searched. API and RBAC tests alone do not close a
+  user-facing feature.
 - Require a tests-only RED commit for every implementer card, with its SHA,
   exact failing command and expected failure output, before implementation.
   A generic promise to use TDD is not this evidence.

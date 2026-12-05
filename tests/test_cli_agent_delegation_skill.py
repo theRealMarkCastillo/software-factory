@@ -185,9 +185,25 @@ def test_model_identity_comes_from_records_not_self_report():
 def test_invocation_record_populates_model_from_cli_json():
     evidence = _section("Evidence")
     assert (
-        "Populate each per-invocation record's `model` field from the CLI's own JSON "
-        "(Claude Code: `modelUsage` keys; Codex: the rollout's `turn_context` model); "
-        "never leave `model` null when the CLI ran." in evidence
+        "Populate each per-invocation record's `model` field from the CLI's own "
+        "machine-readable output (Claude Code: `modelUsage` keys; Codex: the rollout's "
+        "`turn_context` model; Antigravity: the `model` of each `PLANNER_RESPONSE` step "
+        "in the conversation's `transcript.jsonl`, because its JSON envelope omits the "
+        "model); never leave `model` null when the CLI ran." in evidence
+    )
+
+
+def test_antigravity_audit_reads_the_step_transcript_not_the_envelope():
+    audit = _section("Transcript audit (all CLIs, mandatory)")
+    assert (
+        "For Antigravity, the `--output-format json` envelope carries only the "
+        "conversation ID, result and usage; audit the `tool_calls` recorded in "
+        "`brain/<conversation_id>/.system_generated/logs/transcript.jsonl` under its "
+        "app data directory." in audit
+    )
+    assert (
+        "Inherited Antigravity settings can auto-approve every tool call regardless "
+        "of `--mode`, so the audit and diff check are the containment." in audit
     )
 
 

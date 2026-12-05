@@ -198,8 +198,8 @@ def test_antigravity_audit_reads_the_step_transcript_not_the_envelope():
     assert (
         "For Antigravity, the `--output-format json` envelope carries only the "
         "conversation ID, result and usage; audit the `tool_calls` recorded in "
-        "`brain/<conversation_id>/.system_generated/logs/transcript.jsonl` under its "
-        "app data directory." in audit
+        "the conversation's `transcript.jsonl`, found in its `.system_generated` "
+        "logs directory under the app data `brain` directory." in audit
     )
     assert (
         "Inherited Antigravity settings can auto-approve every tool call regardless "

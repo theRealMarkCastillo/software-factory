@@ -111,6 +111,14 @@ On rejection, discard the CLI's edits without disturbing pre-existing changes,
 then fall back or block. If the CLI exposes no usable transcript of its tool
 calls, the step is unaudited and must use the fallback; do not retain its edits.
 
+For Antigravity, the `--output-format json` envelope carries only the
+conversation ID, result and usage; audit the `tool_calls` recorded in
+the conversation's `transcript.jsonl`, found in its `.system_generated`
+logs directory under the app data `brain` directory. Arguments there are
+JSON-encoded strings; decode them before comparing paths and commands.
+Inherited Antigravity settings can auto-approve every tool call regardless of
+`--mode`, so the audit and diff check are the containment.
+
 ## Evidence
 
 For each invocation, write `cli-runs/<n>.json` under the card's artifacts
@@ -123,11 +131,13 @@ Record `transcript_audit: pass|fail` and list the offending calls and any
 unpermitted paths found by the diff check. Record an unaudited step as `fail`
 with the reason, not as a pass.
 
-Populate each per-invocation record's `model` field from the CLI's own JSON
-(Claude Code: `modelUsage` keys; Codex: the rollout's `turn_context` model);
-never leave `model` null when the CLI ran. If that source does not establish the
-model, preserve the raw output, record the evidence failure, and use the
-fallback rather than guessing or accepting the invocation.
+Populate each per-invocation record's `model` field from the CLI's own
+machine-readable output (Claude Code: `modelUsage` keys; Codex: the rollout's
+`turn_context` model; Antigravity: the `model` of each `PLANNER_RESPONSE` step
+in the conversation's `transcript.jsonl`, because its JSON envelope omits the
+model); never leave `model` null when the CLI ran. If that source does not
+establish the model, preserve the raw output, record the evidence failure, and
+use the fallback rather than guessing or accepting the invocation.
 
 Source model claims only from CLI machine-readable output or the profile session
 store; never ask the model to identify itself. A configured pin or a model name

@@ -24,7 +24,9 @@ def _report(before, after):
 
 
 def test_a_stopped_foreign_compose_project_removed_is_not_collateral():
-    before = Snap(projects={"catproof-local": [("catproof-local-app-1", "a", "exited")]})
+    before = Snap(
+        projects={"catproof-local": [("catproof-local-app-1", "a", "exited")]}
+    )
     after = Snap()
     assert _report(before, after) == {"protected": [], "unexpected": []}
 
@@ -32,7 +34,10 @@ def test_a_stopped_foreign_compose_project_removed_is_not_collateral():
 def test_several_stopped_projects_removed_at_once_are_not_collateral():
     before = Snap(
         projects={
-            "haha-lab": [("haha-lab-app-1", "a", "exited"), ("haha-lab-db-1", "b", "exited")],
+            "haha-lab": [
+                ("haha-lab-app-1", "a", "exited"),
+                ("haha-lab-db-1", "b", "exited"),
+            ],
             "lemon-dev": [("lemon-dev-db-1", "c", "exited")],
         }
     )
@@ -46,14 +51,18 @@ def test_a_running_foreign_container_removed_is_still_collateral():
 
 def test_a_project_with_one_running_and_one_stopped_removed_is_collateral():
     before = Snap(
-        projects={"other": [("other-app-1", "a", "running"), ("other-db-1", "b", "exited")]}
+        projects={
+            "other": [("other-app-1", "a", "running"), ("other-db-1", "b", "exited")]
+        }
     )
     assert len(_report(before, Snap())["unexpected"]) == 1
 
 
 def test_only_the_stopped_member_removed_is_not_collateral():
     before = Snap(
-        projects={"other": [("other-app-1", "a", "running"), ("other-db-1", "b", "exited")]}
+        projects={
+            "other": [("other-app-1", "a", "running"), ("other-db-1", "b", "exited")]
+        }
     )
     after = Snap(projects={"other": [("other-app-1", "a", "running")]})
     assert _report(before, after)["unexpected"] == []

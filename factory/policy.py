@@ -175,6 +175,8 @@ class ProtectedProjectSnapshot:
                 continue
             before = self.projects.get(project, [])
             after = other.projects.get(project, [])
+            if project not in protected:
+                before = _without_stopped_removals(before, after)
             if before != after:
                 category = "protected" if project in protected else "unexpected"
                 report[category].append(
@@ -185,12 +187,30 @@ class ProtectedProjectSnapshot:
         # ``factory-*`` Compose project. Anything else stays default-deny.
         before_bare = [c for c in self.unlabeled if not _is_factory_name(c[0])]
         after_bare = [c for c in other.unlabeled if not _is_factory_name(c[0])]
+        before_bare = _without_stopped_removals(before_bare, after_bare)
         if before_bare != after_bare:
             report["unexpected"].append(
                 f"non-compose containers changed: "
                 f"before={before_bare} after={after_bare}"
             )
         return report
+
+
+# Docker states in which a container is not running. A container already in
+# one of these before a run cannot have been stopped by the run, and removing
+# it changes nothing live, so its disappearance is not collateral damage.
+STOPPED_STATES = frozenset({"exited", "created", "dead"})
+
+
+def _without_stopped_removals(before: list, after: list) -> list:
+    """``before`` minus entries that were stopped and are now simply gone.
+
+    Only applied to non-protected projects and bare containers; a protected
+    project reports any change. Any other transition (a start, a new container,
+    a running one removed) is left in place and reported as before.
+    """
+    after_ids = {c[1] for c in after}
+    return [c for c in before if not (c[2] in STOPPED_STATES and c[1] not in after_ids)]
 
 
 def _is_factory_name(name: str) -> bool:

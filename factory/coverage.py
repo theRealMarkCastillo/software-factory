@@ -40,6 +40,7 @@ import argparse
 import fnmatch
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -73,6 +74,9 @@ DEFAULT_TEST_FILE_PATTERNS = ("tests/**", "test_*.py", "*_test.py")
 
 TEST_CMD = ["-m", "pytest", "--cov", "--cov-branch", "--cov-report=json"]
 TEST_TIMEOUT_S = 600
+TEST_TIMEOUT_ENV = "FACTORY_COVERAGE_TEST_TIMEOUT_S"
+TEST_TIMEOUT_MIN_S = 1
+TEST_TIMEOUT_MAX_S = 7200
 
 _INSTALL_HINT = (
     "Install coverage tooling (pytest + pytest-cov): "
@@ -91,6 +95,8 @@ class CoverageGateResult:
     test_exit_code: int | None = None
     interpreter: str = ""
     interpreter_source: str = ""
+    test_timeout_s: int | None = None
+    test_timeout_source: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -103,6 +109,8 @@ class CoverageGateResult:
             "test_exit_code": self.test_exit_code,
             "interpreter": self.interpreter,
             "interpreter_source": self.interpreter_source,
+            "test_timeout_s": self.test_timeout_s,
+            "test_timeout_source": self.test_timeout_source,
         }
 
 
@@ -346,7 +354,31 @@ def _missing_tooling(interpreter: str) -> str | None:
     return None
 
 
-def _run_tests(repo: Path, interpreter: str) -> tuple[int, str]:
+def _test_timeout() -> tuple[int | None, str, str]:
+    """Resolve the subject test run's time limit: (seconds, source, error).
+
+    Unset means the 600 s default. A set value must be a base-10 integer made
+    of ASCII digits only, from 1 to 7200; anything else is an error and never
+    falls back to the default.
+    """
+    raw = os.environ.get(TEST_TIMEOUT_ENV)
+    if raw is None:
+        return TEST_TIMEOUT_S, "default", ""
+    if re.fullmatch(r"[0-9]{1,5}", raw):
+        value = int(raw)
+        if TEST_TIMEOUT_MIN_S <= value <= TEST_TIMEOUT_MAX_S:
+            return value, "env", ""
+    return (
+        None,
+        "env",
+        f"{TEST_TIMEOUT_ENV} must be a whole number of seconds from "
+        f"{TEST_TIMEOUT_MIN_S} to {TEST_TIMEOUT_MAX_S}; got {raw!r}",
+    )
+
+
+def _run_tests(
+    repo: Path, interpreter: str, timeout_s: int = TEST_TIMEOUT_S
+) -> tuple[int, str]:
     """Run the repo suite with coverage. Returns (exit_code, err_or_empty)."""
     cmd = [interpreter, *TEST_CMD]
     try:
@@ -355,13 +387,16 @@ def _run_tests(repo: Path, interpreter: str) -> tuple[int, str]:
             cwd=str(repo),
             capture_output=True,
             text=True,
-            timeout=TEST_TIMEOUT_S,
+            timeout=timeout_s,
             check=False,
         )
     except OSError as exc:
         return -1, f"could not execute test runner {interpreter}: {exc}"
     except subprocess.TimeoutExpired:
-        return -1, f"test suite timed out after {TEST_TIMEOUT_S}s"
+        return -1, (
+            f"test suite timed out after {timeout_s}s "
+            f"(the limit is set by {TEST_TIMEOUT_ENV})"
+        )
     err = (proc.stderr or "").strip()
     return proc.returncode, err[:400] if err else ""
 
@@ -574,7 +609,19 @@ def run_coverage_gate(
         return _fail(f"no repo at {repo}")
 
     interpreter, interpreter_source = _interpreter(repo)
-    result = _run_gate(repo, base, interpreter, require_fresh=require_fresh)
+    timeout_s, timeout_source, timeout_err = _test_timeout()
+    if timeout_err:
+        # Fail closed before anything runs: a bad limit never means "default".
+        result = _fail(timeout_err)
+        result.interpreter = interpreter
+        result.interpreter_source = interpreter_source
+        result.test_timeout_source = timeout_source
+        return result
+    result = _run_gate(
+        repo, base, interpreter, require_fresh=require_fresh, timeout_s=timeout_s
+    )
+    result.test_timeout_s = timeout_s
+    result.test_timeout_source = timeout_source
     # Record which interpreter ran the subject's tests, and why, on every
     # result so the evidence manifest shows it to reviewers.
     result.interpreter = interpreter
@@ -583,7 +630,12 @@ def run_coverage_gate(
 
 
 def _run_gate(
-    repo: Path, base: str | None, interpreter: str, *, require_fresh: bool
+    repo: Path,
+    base: str | None,
+    interpreter: str,
+    *,
+    require_fresh: bool,
+    timeout_s: int = TEST_TIMEOUT_S,
 ) -> CoverageGateResult:
     """Gate body for an already-resolved repo and test interpreter."""
     tool_missing = _missing_tooling(interpreter)
@@ -642,7 +694,7 @@ def _run_gate(
         f: lines for f, lines in changed.items() if f not in candidate_test_files
     }
 
-    test_exit, _ = _run_tests(repo, interpreter)
+    test_exit, test_err = _run_tests(repo, interpreter, timeout_s)
     cov, cov_err = _load_coverage_json(repo)
     files_data = cov["files"] if cov else {}
 
@@ -682,7 +734,8 @@ def _run_gate(
     # itself failed -- fail closed on nonzero test exit in both paths.
     if test_exit != 0:
         return _fail(
-            f"test suite exited nonzero ({test_exit}) -- coverage gate fails closed",
+            f"test suite exited nonzero ({test_exit}) -- coverage gate fails closed"
+            + (f": {test_err}" if test_exit == -1 and test_err else ""),
             base=base_ref,
             files=skipped_entries,
             test_exit_code=test_exit,

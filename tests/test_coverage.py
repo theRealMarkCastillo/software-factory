@@ -341,6 +341,8 @@ def test_output_shape_all_keys_present(tmp_path):
         "test_exit_code",
         "interpreter",
         "interpreter_source",
+        "test_timeout_s",
+        "test_timeout_source",
     }
     assert d["passed"] is True
     assert isinstance(d["files"], list)

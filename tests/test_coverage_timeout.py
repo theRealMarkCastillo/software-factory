@@ -110,9 +110,7 @@ def test_the_bounds_are_accepted(tmp_path, monkeypatch, value):
     "value",
     ["0", "7201", "-5", "", " ", "abc", "1.5", "1e3", " 1800", "1800 ", "1_800", "+5"],
 )
-def test_anything_else_fails_closed_before_any_test_runs(
-    tmp_path, monkeypatch, value
-):
+def test_anything_else_fails_closed_before_any_test_runs(tmp_path, monkeypatch, value):
     fake = Fake()
     r = _gate(tmp_path, monkeypatch, fake, value)
     assert r.passed is False and r.status == "fail"
@@ -150,3 +148,24 @@ def test_an_invalid_value_still_reports_its_source(tmp_path, monkeypatch):
     d = _gate(tmp_path, monkeypatch, fake, "abc").to_dict()
     assert d["test_timeout_source"] == "env"
     assert d["test_timeout_s"] is None
+
+
+def test_the_limit_reaches_the_run_result_at_the_runner_boundary(tmp_path, monkeypatch):
+    from factory import runner
+
+    gate = cov_gate.CoverageGateResult(
+        status="pass",
+        passed=True,
+        test_timeout_s=1800,
+        test_timeout_source="env",
+    )
+    monkeypatch.setattr(runner, "run_lint_gate", lambda *a, **k: {"passed": True})
+    monkeypatch.setattr(
+        runner, "run_dependency_audit", lambda *a, **k: {"status": "pass"}
+    )
+    monkeypatch.setattr(runner, "run_coverage_gate", lambda *a, **k: gate)
+    monkeypatch.setattr(runner, "_diff_has_added_python", lambda *a: True)
+    res = runner.RunResult(card_id="c", project_name="")
+    assert runner._run_preflight_gates(tmp_path, res, {"ref": "main"}) is True
+    cov = res.to_dict()["gates"]["coverage"]
+    assert cov["test_timeout_s"] == 1800 and cov["test_timeout_source"] == "env"

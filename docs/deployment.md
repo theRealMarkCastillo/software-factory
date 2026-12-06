@@ -55,6 +55,14 @@ else the subject repository's own `.venv` interpreter when `<repo>/.venv` is a
 real directory (not a symlink), else the runner's interpreter; the evidence
 records which one ran (`interpreter_source`: `env`, `subject-venv`, `engine`).
 
+The coverage gate stops the subject's test suite after 600 seconds unless
+`FACTORY_COVERAGE_TEST_TIMEOUT_S` sets another limit. The value must be a whole
+number of seconds from 1 to 7200, written with digits only; an empty value, a
+float, a sign, spaces, zero or anything above 7200 fails the gate before any
+test runs and never falls back to the default. The evidence records the limit
+that applied and where it came from (`test_timeout_s`, `test_timeout_source`:
+`env` or `default`), and a timeout names both the limit and the variable.
+
 ## Deployment source exposure rule
 
 Opt-in deployment validation (`--deployment --check`) inspects **every original

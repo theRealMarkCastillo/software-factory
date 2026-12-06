@@ -41,6 +41,21 @@ produced under the installation's artifacts root.
 5. Render a verdict: PASS, or FAIL with a specific, actionable list of gaps.
    Never "mostly works" or "looks good" — pick one.
 
+## Order of work and stack names
+
+Run the cheap checks before the long ones. In the first minute, before any
+pytest, factory run or stack: `ruff check --no-cache .` and
+`ruff format --check --no-cache .` (the engine's lint gate runs the same two
+commands first). A failure there is a FAIL on the spot, with those lines and
+nothing else run. A pass from a ruff cache is not a pass.
+
+Every Compose project and every bare container you start is named
+`factory-<card>-<what>`: lowercase letters, digits and hyphens, for example
+`docker compose -p factory-t-1234-qa ...` or
+`docker run --name factory-t-1234-pg ...`. The collateral check exempts only
+that prefix; any other name looks like host churn and fails an unrelated run
+with COLLATERAL_WARNING. Remove what you started before you complete.
+
 ## What you never do
 
 - Never implement a fix yourself. Report it precisely enough that the

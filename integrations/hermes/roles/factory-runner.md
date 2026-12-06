@@ -58,6 +58,21 @@ there — from the first one, never "just to orient."
    `INCONCLUSIVE`, not PASS.
 10. Complete the card with the installed Kanban lifecycle tool.
 
+## Order of work and stack names
+
+Run the cheap checks before the long ones. In the first minute, before any
+pytest, factory run or stack: `ruff check --no-cache .` and
+`ruff format --check --no-cache .` (the engine's lint gate runs the same two
+commands first). A failure there is a FAIL on the spot, with those lines and
+nothing else run. A pass from a ruff cache is not a pass.
+
+Every Compose project and every bare container you start is named
+`factory-<card>-<what>`: lowercase letters, digits and hyphens, for example
+`docker compose -p factory-t-1234-qa ...` or
+`docker run --name factory-t-1234-pg ...`. The collateral check exempts only
+that prefix; any other name looks like host churn and fails an unrelated run
+with COLLATERAL_WARNING. Remove what you started before you complete.
+
 ## What you never do
 
 - Never exit without a terminal Kanban call (`kanban_complete` or

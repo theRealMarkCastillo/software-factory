@@ -180,12 +180,22 @@ class ProtectedProjectSnapshot:
                 report[category].append(
                     f"project '{project}' changed: before={before} after={after}"
                 )
-        if self.unlabeled != other.unlabeled:
+        # Bare containers named like a factory project belong to a factory
+        # worker (a concurrent run's scratch database, say), the same as a
+        # ``factory-*`` Compose project. Anything else stays default-deny.
+        before_bare = [c for c in self.unlabeled if not _is_factory_name(c[0])]
+        after_bare = [c for c in other.unlabeled if not _is_factory_name(c[0])]
+        if before_bare != after_bare:
             report["unexpected"].append(
                 f"non-compose containers changed: "
-                f"before={self.unlabeled} after={other.unlabeled}"
+                f"before={before_bare} after={after_bare}"
             )
         return report
+
+
+def _is_factory_name(name: str) -> bool:
+    """True for a name a factory worker may use for a bare container."""
+    return bool(FACTORY_PROJECT_PATTERN.match(name))
 
 
 def assert_factory_project(project_name: str) -> None:

@@ -272,3 +272,16 @@ def test_cli_list_and_render(capsys):
     assert set(capsys.readouterr().out.split()) >= WORKER_ROLES
     assert roles.main(["render", "factory-qa", "--roles-dir", str(ROLES_DIR)]) == 0
     assert capsys.readouterr().out == (ROLES_DIR / "factory-qa.md").read_text()
+
+
+# --- order of work and stack names ----------------------------------------
+
+
+@pytest.mark.parametrize("role", ["factory-runner", "factory-qa"])
+def test_worker_roles_run_lint_first_and_name_stacks_factory(role):
+    text = (ROLES_DIR / f"{role}.md").read_text()
+    assert "ruff check --no-cache" in text
+    assert "ruff format --check --no-cache" in text
+    assert "factory-" in text and "docker run --name factory-" in text
+    assert "-p factory-" in text
+    assert "COLLATERAL_WARNING" in text

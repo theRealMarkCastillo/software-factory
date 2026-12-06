@@ -74,11 +74,11 @@ skills are installed separately from this checkout.
 The package installs `factory` as a standalone multiplexer:
 
 ```sh
-factory {run|verify|promote|audit|coverage|datamodel|learning|orchestrate} [args...]
+factory {run|verify|promote|audit|coverage|drift|datamodel|learning|orchestrate} [args...]
 factory verify --help
 ```
 
-Arguments and exit status pass through unchanged to each tool. All eight
+Arguments and exit status pass through unchanged to each tool. All nine
 `factory-*` commands remain available. Only `factory orchestrate` requires the
 optional workflow dependencies (`pip install 'hermes-software-factory[orchestration]'`);
 core engine subcommands do not import orchestration.

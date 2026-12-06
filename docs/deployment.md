@@ -63,6 +63,19 @@ test runs and never falls back to the default. The evidence records the limit
 that applied and where it came from (`test_timeout_s`, `test_timeout_source`:
 `env` or `default`), and a timeout names both the limit and the variable.
 
+`factory drift --repo <clone> <a> <b>` says whether the files that differ
+between two commits are all documentation (`docs/` and root `*.md`): exit 0
+docs-only, 1 code moved, 2 usage error; `--json` for a machine-readable
+result. A reviewer uses it after rebasing a verified candidate onto a moved
+`main`: when the drift was documentation only, the candidate's evidence
+still describes the rebased commit and the long gates need not run again.
+
+The collateral check no longer reports an unprotected container that was
+already stopped before a run and is simply gone after it (someone tidied a
+stopped stack while the run was in progress). A protected project still
+reports any change; a start, a new container or a running container removed
+is still reported.
+
 ## Deployment source exposure rule
 
 Opt-in deployment validation (`--deployment --check`) inspects **every original

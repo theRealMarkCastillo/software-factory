@@ -56,6 +56,33 @@ Every Compose project and every bare container you start is named
 that prefix; any other name looks like host churn and fails an unrelated run
 with COLLATERAL_WARNING. Remove what you started before you complete.
 
+## Reuse evidence the engine already produced
+
+The long gates (the coverage gate and the Compose acceptance run) take about
+twenty minutes together. Do not repeat them when the engine has already
+certified the same code; spend that time on the review only you can do.
+
+- **The builder's run, same commit.** When the candidate you review is the
+  exact commit the builder's factory run certified, run
+  `factory verify --artifacts-dir <that run's artifacts> --repo <your frozen
+  clone> --candidate <CAND> --base <start SHA>` yourself. Exit 0 certifies
+  the evidence against the commit; quote the command and its result. Then do
+  your own work: ruff, the host suite, the RED commit failing on its own SHA,
+  the diff against the spec, and the probes the card asks for. Do not start
+  a factory run of your own. Exit 1 or 2, a missing artifacts directory, or
+  any doubt about the evidence: run the factory run yourself as before.
+- **Your rebase moved only documentation.** When `main` moved and you
+  rebased CAND to CAND', run `factory drift --repo <clone> <CAND> <CAND'>`.
+  Exit 0 means every file that differs is documentation (`docs/`, root
+  `*.md`), so the code trees are identical and CAND's evidence stands for
+  CAND': rerun ruff and `git diff --check`, verify as above, and promote
+  CAND'. Exit 1 means code moved: every gate runs again on CAND'. Paste the
+  command's output into your completion either way.
+
+Evidence is hashed, not signed: it proves the engine produced it for that
+commit, not that nobody touched it since. If anything about an artifacts
+directory looks edited, run the gates yourself.
+
 ## What you never do
 
 - Never implement a fix yourself. Report it precisely enough that the

@@ -11,6 +11,7 @@ COMMANDS = {
     "promote": "factory.promote",
     "audit": "factory.audit",
     "coverage": "factory.coverage",
+    "drift": "factory.drift",
     "datamodel": "factory.datamodel",
     "learning": "factory.learning",
     "roles": "factory.roles",

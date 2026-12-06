@@ -127,3 +127,13 @@ def test_launcher_knows_the_command():
     from factory import cli
 
     assert cli.COMMANDS["drift"] == "factory.drift"
+
+
+def test_the_package_installs_a_factory_drift_script():
+    import tomllib
+    from pathlib import Path
+
+    data = tomllib.loads(
+        (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
+    )
+    assert data["project"]["scripts"]["factory-drift"] == "factory.drift:main"

@@ -76,6 +76,11 @@ class PreDockerPolicyViolation(PolicyViolation):
     project_name: str
 
 
+def _now() -> float:
+    """The clock phase timings use (a seam for tests)."""
+    return time.monotonic()
+
+
 @dataclass
 class RunResult:
     card_id: str
@@ -92,6 +97,29 @@ class RunResult:
     mode: str = "acceptance"
     log: list[str] = field(default_factory=list)
 
+    def __setattr__(self, name, value):
+        # Charge the time spent in the stage being left, so every run reports
+        # seconds per phase without each assignment site doing the sums.
+        if name == "stage":
+            current = self.__dict__.get("stage")
+            if current == value and "_stage_since" in self.__dict__:
+                return
+            now = _now()
+            since = self.__dict__.get("_stage_since")
+            if current is not None and since is not None:
+                spent = self.__dict__.setdefault("_timings", {})
+                spent[current] = spent.get(current, 0.0) + (now - since)
+            object.__setattr__(self, "_stage_since", now)
+        object.__setattr__(self, name, value)
+
+    def timings(self) -> dict:
+        """Seconds per stage, counting the stage still open."""
+        out = dict(self.__dict__.get("_timings", {}))
+        since = self.__dict__.get("_stage_since")
+        if since is not None:
+            out[self.stage] = out.get(self.stage, 0.0) + (_now() - since)
+        return {k: round(v, 2) for k, v in out.items()}
+
     def to_dict(self) -> dict:
         return {
             "card_id": self.card_id,
@@ -107,6 +135,7 @@ class RunResult:
             "gates_run": self.gates_run,
             "mode": self.mode,
             "log": self.log,
+            "timings": self.timings(),
         }
 
 
@@ -162,6 +191,7 @@ def _run_preflight_gates(repo: Path, result: RunResult, base_info: dict) -> bool
 
     # 0. Lint gate: the cheapest gate runs first, uncached, so a lint error
     #    costs seconds instead of the whole run. Fails closed on a crash.
+    result.stage = "lint_gate"
     try:
         lint = run_lint_gate(str(repo), venv_path=venv_path)
         result.gates["lint"] = _gate_dict(lint)
@@ -179,6 +209,7 @@ def _run_preflight_gates(repo: Path, result: RunResult, base_info: dict) -> bool
 
     # 1. Dependency audit gate. venv_path points at what ACTUALLY runs when a
     #    repo-local .venv exists; a confirmed vulnerability fails closed.
+    result.stage = "audit_gate"
     try:
         audit = run_dependency_audit(str(repo), venv_path=venv_path)
         result.gates["audit"] = _gate_dict(audit)
@@ -204,6 +235,7 @@ def _run_preflight_gates(repo: Path, result: RunResult, base_info: dict) -> bool
     # 2. Coverage delta gate. Skipped entirely (a log line, not a pass) when
     #    the diff vs base adds no python lines -- nothing new to measure.
     if _diff_has_added_python(repo, diff_base):
+        result.stage = "coverage_gate"
         try:
             cov = run_coverage_gate(str(repo), base=diff_base, require_fresh=True)
             cov = _gate_dict(cov)
@@ -235,6 +267,7 @@ def _run_preflight_gates(repo: Path, result: RunResult, base_info: dict) -> bool
 
     # 3. Data-model gate: run only when a data-model.yml is present.
     if (repo / DATA_MODEL_FILENAME).is_file():
+        result.stage = "datamodel_gate"
         try:
             dm = run_data_model_gate(str(repo))
             result.gates["datamodel"] = _gate_dict(dm)

@@ -53,6 +53,7 @@ from factory.evidence import (
     write_evidence_manifest,
 )
 from factory.holdout import load_holdout
+from factory.lint import run_lint_gate
 from factory.policy import (
     PolicyViolation,
     ProtectedProjectSnapshot,
@@ -157,9 +158,27 @@ def _run_preflight_gates(repo: Path, result: RunResult, base_info: dict) -> bool
     }
     diff_base = base_sha or base_ref
 
+    venv_path = str(repo / ".venv") if (repo / ".venv").is_dir() else ""
+
+    # 0. Lint gate: the cheapest gate runs first, uncached, so a lint error
+    #    costs seconds instead of the whole run. Fails closed on a crash.
+    try:
+        lint = run_lint_gate(str(repo), venv_path=venv_path)
+        result.gates["lint"] = _gate_dict(lint)
+    except Exception as exc:  # noqa: BLE001 - gate crash is fail-closed evidence
+        result.gates["lint"] = {
+            "status": "error",
+            "passed": False,
+            "detail": f"{type(exc).__name__}: {exc}",
+        }
+    if not result.gates["lint"].get("passed", False):
+        result.stage = "lint_gate"
+        result.passed = False
+        result.error = f"lint gate failed: {result.gates['lint'].get('detail')}"
+        return False
+
     # 1. Dependency audit gate. venv_path points at what ACTUALLY runs when a
     #    repo-local .venv exists; a confirmed vulnerability fails closed.
-    venv_path = str(repo / ".venv") if (repo / ".venv").is_dir() else ""
     try:
         audit = run_dependency_audit(str(repo), venv_path=venv_path)
         result.gates["audit"] = _gate_dict(audit)

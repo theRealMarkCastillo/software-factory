@@ -104,3 +104,28 @@ def test_preflight_charges_each_gate_to_its_own_stage(tmp_path, monkeypatch):
     assert t["lint_gate"] == 2.0
     assert t["audit_gate"] == 40.0
     assert t["coverage_gate"] == 300.0
+
+
+def test_after_the_clock_stops_two_reads_agree_exactly(monkeypatch):
+    r, clock = _result(monkeypatch)
+    r.stage = "running"
+    clock.tick(3)
+    r.stage = "policy_violation"
+    clock.tick(0.004)
+    r.stop_clock()
+    first = r.to_dict()["timings"]
+    clock.tick(0.009)
+    assert r.to_dict()["timings"] == first
+    assert first["running"] == 3.0
+
+
+def test_every_result_json_write_stops_the_clock_first():
+    import re
+    from pathlib import Path
+
+    src = Path(runner.__file__).read_text()
+    writes = [m.start() for m in re.finditer(r'"result\.json"\)\.write_text', src)]
+    assert writes, "no result.json writes found"
+    for pos in writes:
+        window = src[max(0, pos - 200) : pos]
+        assert "stop_clock()" in window, src[pos - 120 : pos + 40]

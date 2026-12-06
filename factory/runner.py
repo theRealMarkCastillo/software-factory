@@ -112,6 +112,19 @@ class RunResult:
             object.__setattr__(self, "_stage_since", now)
         object.__setattr__(self, name, value)
 
+    def stop_clock(self) -> None:
+        """Fold the open stage into the timings and stop counting.
+
+        Called once the run has ended, before the result is serialised, so the
+        dict written to ``result.json`` and any later ``to_dict()`` agree to the
+        last digit instead of drifting by the milliseconds between the calls.
+        """
+        since = self.__dict__.get("_stage_since")
+        if since is not None:
+            spent = self.__dict__.setdefault("_timings", {})
+            spent[self.stage] = spent.get(self.stage, 0.0) + (_now() - since)
+            object.__setattr__(self, "_stage_since", None)
+
     def timings(self) -> dict:
         """Seconds per stage, counting the stage still open."""
         out = dict(self.__dict__.get("_timings", {}))
@@ -595,6 +608,7 @@ def run_factory_card(
             artifacts_dir.mkdir(parents=True, exist_ok=True)
             result.artifacts_dir = str(artifacts_dir)
             result.duration_s = time.time() - start
+            result.stop_clock()
             (artifacts_dir / "result.json").write_text(
                 json.dumps(result.to_dict(), indent=2) + "\n"
             )
@@ -742,6 +756,7 @@ def run_factory_card(
             artifacts_dir.mkdir(parents=True, exist_ok=True)
             result.artifacts_dir = str(artifacts_dir)
             result.duration_s = time.time() - start
+            result.stop_clock()
             (artifacts_dir / "result.json").write_text(
                 json.dumps(result.to_dict(), indent=2) + "\n"
             )
@@ -1355,6 +1370,7 @@ def main(argv: list[str] | None = None) -> int:
         artifacts_dir = Path(args.artifacts_root).expanduser() / result.project_name
         artifacts_dir.mkdir(parents=True, exist_ok=True)
         result.artifacts_dir = str(artifacts_dir)
+        result.stop_clock()
         (artifacts_dir / "result.json").write_text(
             json.dumps(result.to_dict(), indent=2) + "\n"
         )

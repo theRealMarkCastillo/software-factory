@@ -1,5 +1,6 @@
 """Keep host-dependent checks explicit for contributors and CI."""
 
+import os
 import shlex
 import shutil
 import subprocess
@@ -7,6 +8,15 @@ import uuid
 from pathlib import Path
 
 import pytest
+
+# Tests must be hermetic: ambient observability credentials would make
+# LangGraph start LangSmith background threads and ship test runs to a real
+# workspace. Disable before any langchain/langsmith import caches the env.
+for _name in list(os.environ):
+    if _name.startswith(("LANGSMITH_", "LANGCHAIN_")):
+        del os.environ[_name]
+os.environ["LANGSMITH_TRACING"] = "false"
+os.environ["LANGCHAIN_TRACING_V2"] = "false"
 
 
 @pytest.fixture
